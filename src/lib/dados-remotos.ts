@@ -1,6 +1,12 @@
 /**
- * Server functions que buscam os JSONs do dashboard no repositório de dados
- * (github.com/Basilio40/arquivos_ita, branch main, pasta app/) em runtime.
+ * Server functions que buscam os JSONs do dashboard em runtime.
+ *
+ * O DRE (dashboard.json + dre-details.json) vem direto do Google Drive,
+ * gerado aqui no servidor — ver dados-drive.ts. Quando o Drive falha, cai no
+ * caminho de sempre: o repositório de dados (github.com/Basilio40/arquivos_ita,
+ * branch main, pasta app/), que o workflow importar-drive mantém em dia.
+ * Os demais JSONs (comissões, projeção, fluxo de caixa) só existem nesse
+ * repositório.
  *
  * Por que server functions (createServerFn) e não fetch direto no loader:
  * o loader de rota também executa no browser em navegações client-side —
@@ -23,19 +29,30 @@ import comissoesFallback from "@/data/comissoes.json";
 import projecaoContratosFallback from "@/data/projecao-contratos.json";
 import realizadoFluxoFallback from "@/data/fluxo-caixa-realizado.json";
 import previsaoFluxoFallback from "@/data/fluxo-caixa-previsao.json";
+import {
+  comSeriesValido,
+  dashboardValido,
+  lerDreDoDrive,
+  listaValida,
+} from "./dados-drive";
 
 const RAW_BASE =
   process.env.DADOS_RAW_BASE ??
   "https://raw.githubusercontent.com/Basilio40/arquivos_ita/main/app";
 
 /** Tipo do dashboard.json — o fallback estático é a fonte da verdade da forma. */
-export type Dashboard = typeof dashboardFallback;
+export type { Dashboard } from "./dados-drive";
 
 const TOKEN = process.env.DADOS_TOKEN ?? "";
 
-/** Cache em memória por arquivo: valor + ETag + validade. */
+/** Cache em memória por arquivo: valor + ETag + validade. Em globalThis pelo
+ *  mesmo motivo do estado em dados-drive.ts: o botão limpa este cache por uma
+ *  cópia do módulo que não é a que renderiza as páginas. */
 type EntradaCache = { valor: unknown; etag?: string; expira: number };
-const cache = new Map<string, EntradaCache>();
+declare global {
+  var __italineaCacheDados: Map<string, EntradaCache> | undefined;
+}
+const cache = (globalThis.__italineaCacheDados ??= new Map<string, EntradaCache>());
 
 const TTL_MS = 5 * 60_000; // 5 minutos
 const FETCH_TIMEOUT_MS = 5_000;
@@ -98,31 +115,37 @@ async function buscarJson<T>(
   }
 }
 
-// --- validações mínimas de shape: barram JSON vazio/corrompido sem quebrar ---
-
-const ehObjeto = (v: unknown) => typeof v === "object" && v !== null;
-
-const dashboardValido = (v: unknown) => ehObjeto(v) && "dreMonth" in v && "dreGroups" in v;
-const listaValida = (v: unknown) => Array.isArray(v) && v.length > 0;
-
 // --- server functions (uma por JSON; loaders compostos chamam as que precisam) ---
 
-export const carregarDashboard = createServerFn({ method: "GET" }).handler(
-  async () => buscarJson("dashboard.json", dashboardFallback, dashboardValido),
-);
+// O DRE sai do Drive quando dá; senão, o caminho de sempre.
+export const carregarDashboard = createServerFn({ method: "GET" }).handler(async () => {
+  const direto = await lerDreDoDrive();
+  return direto
+    ? direto.dashboard
+    : buscarJson("dashboard.json", dashboardFallback, dashboardValido);
+});
 
-export const carregarDreDetails = createServerFn({ method: "GET" }).handler(
-  async () => buscarJson("dre-details.json", dreDetailsFallback, listaValida),
-);
+export const carregarDreDetails = createServerFn({ method: "GET" }).handler(async () => {
+  const direto = await lerDreDoDrive();
+  return direto
+    ? direto.dreDetails
+    : buscarJson("dre-details.json", dreDetailsFallback, listaValida);
+});
 
+// Comissões e projeção são objetos (com "series"), não listas: validados como
+// lista, sempre falhavam e as abas ficavam no JSON congelado no build.
 export const carregarComissoes = createServerFn({ method: "GET" }).handler(
-  async () => buscarJson("comissoes.json", comissoesFallback, listaValida),
+  async () => buscarJson("comissoes.json", comissoesFallback, comSeriesValido),
 );
 
 export const carregarFluxoCaixa = createServerFn({ method: "GET" }).handler(
   async () => {
     const [projecao, realizado, previsao] = await Promise.all([
-      buscarJson("projecao-contratos.json", projecaoContratosFallback, listaValida),
+      buscarJson(
+        "projecao-contratos.json",
+        projecaoContratosFallback,
+        comSeriesValido,
+      ),
       buscarJson("fluxo-caixa-realizado.json", realizadoFluxoFallback, listaValida),
       buscarJson("fluxo-caixa-previsao.json", previsaoFluxoFallback, listaValida),
     ]);

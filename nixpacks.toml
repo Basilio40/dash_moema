@@ -1,0 +1,10 @@
+# Node (o app) + Python (a geração do DRE a partir do Google Drive, em
+# scripts/dre/) no mesmo build. O "..." mantém o que o Nixpacks já detecta
+# sozinho (node, pelo package.json) e soma o python (pelo requirements.txt,
+# cuja instalação ele também inclui). Os comandos de build e de start vêm do
+# railway.json.
+providers = ["...", "python"]
+
+[variables]
+# A mesma versão que o CI do repo de dados usa, para o resultado ser idêntico.
+NIXPACKS_PYTHON_VERSION = "3.12"

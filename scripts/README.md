@@ -26,9 +26,12 @@ As planilhas de origem **não** ficam no repositório (estão no diretório pai)
 | `scripts/transform_dre.py`  | Lê as planilhas `.xlsx` e grava os JSON. Depende de `openpyxl`.   |
 | `npm run update:data`       | Roda o transformador **uma vez** agora e sai.                     |
 | `npm run watch:data`        | Roda uma vez no início e depois **observa** as pastas; ao salvar qualquer `.xlsx`, regenera os JSON. |
+| `scripts/dre/`              | **Produção:** em runtime, o servidor baixa as planilhas do Google Drive e gera o mesmo JSON com o mesmo cálculo (ver `scripts/dre/README.md`). |
 
-> ⚠️ **Somente local/dev.** Estes scripts não afetam o deploy no Railway —
-> os JSON já commitados é que vão para produção.
+> ⚠️ **Somente local/dev.** Os scripts da raiz de `scripts/` não afetam o deploy
+> na Railway. Em produção o `/dre` é gerado em runtime a partir do Google Drive
+> por `scripts/dre/` (chamado por `src/lib/dados-drive.ts`); o JSON commitado em
+> `src/data/` só entra como último recurso quando tudo mais falha.
 
 ## Como usar em desenvolvimento
 

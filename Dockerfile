@@ -29,8 +29,20 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
 
+# Python + openpyxl: o servidor gera o DRE a partir do Google Drive em runtime
+# (scripts/dre/gerar.py, chamado por src/lib/dados-drive.ts). O railway.json
+# fixa o builder Nixpacks (ver nixpacks.toml); isto é para o dia em que o
+# builder mudar para Dockerfile.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements.txt
+
 # Copy the built server output (includes server + public assets).
 COPY --from=build /app/.output ./.output
+# ...and the Python scripts the server runs at runtime.
+COPY --from=build /app/scripts ./scripts
 
 EXPOSE 3000
 

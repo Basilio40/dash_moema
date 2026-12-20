@@ -35,3 +35,8 @@ dist-ssr
 .zcode/
 package-lock.json
 
+# Python (geração do DRE em runtime: scripts/dre/)
+__pycache__/
+*.pyc
+.venv/
+

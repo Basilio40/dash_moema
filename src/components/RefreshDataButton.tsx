@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { refreshData } from "@/lib/refresh-data";
 import { limparCacheDados } from "@/lib/dados-remotos";
+import { atualizarDadosDrive } from "@/lib/dados-drive";
 
 /**
  * Botão "Atualizar dados".
@@ -11,9 +12,9 @@ import { limparCacheDados } from "@/lib/dados-remotos";
  * Em desenvolvimento: regenera os JSON a partir das planilhas .xlsx
  * (server function que roda o Python local) e recarrega a página.
  *
- * Em produção: limpa o cache do carregador remoto (dados-remotos.ts) e
- * recarrega — os dados vêm do repo arquivos_ita, atualizado diariamente
- * pelo atualizar_dados_italinea.bat (08:00).
+ * Em produção: baixa as planilhas do Google Drive de novo e recalcula o DRE
+ * (dados-drive.ts). O cache do repo de dados é limpo junto, para o caso de o
+ * Drive falhar e a página cair no plano B com dado fresco.
  */
 export function RefreshDataButton() {
   const [loading, setLoading] = useState(false);
@@ -27,11 +28,18 @@ export function RefreshDataButton() {
     );
     try {
       if (isProd) {
-        await limparCacheDados();
-        toast.success("Cache limpo. Recarregando a página...", {
-          id: tid,
-          description: "Os dados virão do repo arquivos_ita.",
-        });
+        const [drive] = await Promise.all([atualizarDadosDrive(), limparCacheDados()]);
+        if (drive.ok) {
+          toast.success("Dado do Google Drive atualizado. Recarregando a página...", {
+            id: tid,
+            description: drive.mensagem,
+          });
+        } else {
+          toast.warning("Recarregando com o último dado disponível...", {
+            id: tid,
+            description: drive.mensagem,
+          });
+        }
         setTimeout(() => window.location.reload(), 700);
         return;
       }
@@ -63,7 +71,7 @@ export function RefreshDataButton() {
       disabled={loading}
       title={
         isProd
-          ? "Descartar o cache e buscar os dados mais recentes do repo arquivos_ita"
+          ? "Baixar as planilhas do Google Drive e recalcular o DRE agora"
           : "Ler as planilhas .xlsx e regenerar os dados do dashboard"
       }
       className="w-full justify-start"
